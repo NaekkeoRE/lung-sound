@@ -40,6 +40,7 @@
       <span class="drop-main" id="drop-main">여기를 눌러 파일 선택 <span class="muted">또는 끌어다 놓기</span></span>
       <span class="drop-sub">wav 권장 · 2~60초 (60초보다 길면 앞부분 60초만 분석)</span>
     </label>
+    <p class="hint">녹음 요령: 조용한 곳에서 청진기를 맨살에 밀착하고, 움직이거나 말하지 말고 15초 이상 깊게 숨 쉬며 녹음하세요. 청진기가 옷이나 피부에 스치는 소리는 수포음으로 잘못 판정될 수 있습니다.</p>
     <div class="examples">
       <span class="muted">파일이 없다면 예시로 해보기:</span>
       <button type="button" class="chip" data-example="examples/example1_original.wav" data-name="예시 1: 원래 폐음">예시 1: 원래 폐음</button>
@@ -80,7 +81,7 @@
     <h3>스펙트로그램 (밝을수록 그 주파수의 소리가 큼)</h3>
     <canvas class="plot" id="spec-before" aria-label="원래 녹음의 스펙트로그램"></canvas>
     <canvas class="plot" id="spec-after" aria-label="노이즈 제거 후의 스펙트로그램"></canvas>
-    <h3>구간별 수포음 감지 확률</h3>
+    <h3>구간별 수포음 감지 점수</h3>
     <canvas class="plot" id="chart" aria-label="2.5초 구간마다 계산한 수포음 감지 확률 그래프"></canvas>
     <p class="legend" id="chart-legend"></p>
 
@@ -92,7 +93,7 @@
     <ol class="how">
       <li><b>소리 정리</b> 녹음을 1초에 4,000번 측정한 소리로 바꾸고 음량을 맞춥니다.</li>
       <li><b>AI 노이즈 제거</b> 폐음에 말소리, 청소기, 키보드 같은 잡음을 섞어 학습한 U-Net 모델이 잡음을 지웁니다.</li>
-      <li><b>수포음 분석</b> 소리를 스펙트로그램(소리 그림)으로 바꾸고, ResNet18 모델 5개가 2.5초 구간마다 수포음 확률을 계산해 평균 냅니다.</li>
+      <li><b>수포음 분석</b> 소리를 스펙트로그램(소리 그림)으로 바꾸고, ResNet18 모델 5개가 2.5초 구간마다 수포음 점수를 계산해 평균 내고, 낮음 / 판단 어려움 / 높음으로 보여줍니다.</li>
     </ol>
     <p class="muted">연구에서 잡음을 섞은 폐음으로 비교했을 때, 이 노이즈 제거 모델을 거치면 일반 주파수 필터나 스펙트럼 차감법을 쓸 때보다 수포음 판별 성능이 더 높았습니다.</p>
   </section>

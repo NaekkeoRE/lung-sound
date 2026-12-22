@@ -2,6 +2,8 @@ import { encodeWav, parseWav, resamplePoly, stft } from "./dsp.js";
 
 const $ = (id) => document.getElementById(id);
 const SR = 4000;
+// 녹음 단위 시험 결과로 정한 경계: 0.50 이상이면 수포음 없는 녹음의 5%만 해당, 0.25 미만이면 수포음 있는 녹음의 11%만 해당
+const ZONE = { low: 0.25, high: 0.5 };
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
 
 let ready = false, busy = false, chosen = null, last = null;
@@ -154,26 +156,35 @@ function showResult(r) {
   $("progress-card").classList.add("hidden");
   $("result-card").classList.remove("hidden");
   const p = r.probs.reduce((s, v) => s + v, 0) / r.probs.length;
-  const over = r.probs.filter((v) => v >= r.threshold).length;
-  const found = p >= r.threshold;
+  const zone = p >= ZONE.high ? "high" : p < ZONE.low ? "low" : "mid";
+  const over = r.probs.filter((v) => v >= ZONE.high).length;
   last = { ...r, p, raw: null };
   window.lungResult = last;   // 확인용
 
-  $("big").className = `big ${found ? "alert" : "ok"}`;
-  $("big").innerHTML = `${pct(p)}<small>수포음 감지 확률</small>`;
-  $("verdict").textContent = found ? "수포음과 비슷한 소리 패턴이 감지되었습니다"
-                                   : "수포음과 비슷한 소리 패턴이 뚜렷하게 감지되지 않았습니다";
-  $("detail").textContent = `판정 기준 ${pct(r.threshold)} · 분석한 길이 ${(r.x.length / SR).toFixed(1)}초 · ` +
-                            `2.5초 구간 ${r.probs.length}개 중 ${over}개가 기준 이상`;
-  $("advice").className = `advice ${found ? "alert" : "ok"}`;
-  $("advice").textContent = found
-    ? "기침, 가래, 숨참, 발열 같은 증상이 있거나 걱정된다면 병원에서 진료를 받아보세요. 이 결과만으로 병이 있다고 판단할 수 없습니다."
-    : "다만 이 모델은 실제 수포음을 놓치는 경우가 많습니다. 증상이 있다면 결과와 상관없이 병원에서 진료를 받아보세요.";
-  $("chart-legend").innerHTML = `<span class="key-line"></span>2.5초 구간마다의 확률 <span class="key-dash"></span>판정 기준 ${pct(r.threshold)}`;
-  $("compare").innerHTML = `노이즈 제거를 하지 않았을 때의 확률: <b id="compare-value">계산 중</b>` +
-    `<br><span class="muted">두 확률의 차이가 노이즈 제거가 판정에 준 영향입니다.</span>`;
-  $("accuracy").textContent = `처음 보는 환자 25명의 녹음으로 시험했을 때, 수포음이 있는 호흡의 ${pct(r.test.sensitivity)}를 찾아냈고 ` +
-    `수포음이 없는 호흡의 ${pct(r.test.specificity)}를 없다고 맞혔습니다. 정확도가 높지 않으니 참고용으로만 보세요.`;
+  const look = {
+    high: { cls: "alert", label: "높음", verdict: "수포음과 비슷한 소리 패턴이 강하게 감지되었습니다",
+            advice: "기침, 가래, 숨참, 발열 같은 증상이 있거나 걱정된다면 병원에서 진료를 받아보세요. 다만 건강한 사람의 녹음도 이 구간으로 나온 적이 있어, 이 결과만으로 병이 있다고 판단할 수 없습니다." },
+    mid: { cls: "", label: "판단 어려움", verdict: "이 모델로는 수포음이 있는지 없는지 판단하기 어렵습니다",
+           advice: "시험에서 대부분의 녹음이 이 구간으로 나왔고, 수포음이 있는 녹음과 없는 녹음이 섞여 있었습니다. 증상이 있다면 결과와 상관없이 병원에서 진료를 받아보세요." },
+    low: { cls: "ok", label: "낮음", verdict: "수포음과 비슷한 소리 패턴이 뚜렷하게 감지되지 않았습니다",
+           advice: "다만 이 모델은 실제 수포음을 놓치기도 합니다. 증상이 있다면 결과와 상관없이 병원에서 진료를 받아보세요." },
+  }[zone];
+  $("big").className = `big ${look.cls}`;
+  $("big").style.color = zone === "mid" ? "#8a6412" : "";
+  $("big").innerHTML = `${look.label}<small>수포음 감지 점수 ${pct(p)}</small>`;
+  $("verdict").textContent = look.verdict;
+  $("detail").textContent = `${pct(ZONE.low)} 미만 낮음 · ${pct(ZONE.high)} 이상 높음 · 분석한 길이 ${(r.x.length / SR).toFixed(1)}초 · ` +
+                            `2.5초 구간 ${r.probs.length}개 중 ${over}개가 ${pct(ZONE.high)} 이상`;
+  $("advice").className = `advice ${look.cls}`;
+  $("advice").style.background = zone === "mid" ? "#fff6e0" : "";
+  $("advice").textContent = look.advice;
+  $("chart-legend").innerHTML = `<span class="key-line"></span>2.5초 구간마다의 점수 <span class="key-dash"></span>낮음/높음 경계 (${pct(ZONE.low)}, ${pct(ZONE.high)})`;
+  $("compare").innerHTML = `노이즈 제거를 하지 않았을 때의 점수: <b id="compare-value">계산 중</b>` +
+    `<br><span class="muted">두 점수의 차이가 노이즈 제거가 판정에 준 영향입니다.</span>`;
+  $("accuracy").textContent = "공개 데이터(ICBHI)의 처음 보는 환자 25명, 녹음 190개로 시험한 결과입니다. " +
+    "'높음'으로 나온 15개 중 11개에 실제로 수포음이 있었고, '낮음'으로 나온 43개 중 32개에는 없었습니다. " +
+    "나머지 132개(69%)는 '판단 어려움'이었습니다. 또 건강한 학생 4명을 다른 청진기로 직접 녹음한 30개 중 5개가 '높음'으로 나왔습니다. " +
+    "정확도가 높지 않으니 참고용으로만 보세요.";
 
   for (const [id, x] of [["audio-before", r.x], ["audio-after", r.y]]) {
     const old = $(id).src;
@@ -264,7 +275,7 @@ function drawChart(canvas, times, probs, threshold, seconds) {
   timeAxis(ctx, pw, ph, seconds);
   ctx.setLineDash([5, 4]);
   ctx.strokeStyle = "#8a96a3";
-  ctx.beginPath(); ctx.moveTo(MARGIN.left, Y(threshold)); ctx.lineTo(MARGIN.left + pw, Y(threshold)); ctx.stroke();
+  for (const v of [ZONE.low, ZONE.high]) { ctx.beginPath(); ctx.moveTo(MARGIN.left, Y(v)); ctx.lineTo(MARGIN.left + pw, Y(v)); ctx.stroke(); }
   ctx.setLineDash([]);
   ctx.strokeStyle = "#b8322a";
   ctx.lineWidth = 2;
